@@ -2,6 +2,7 @@ from tqdm import tqdm
 import h5py
 import pickle
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler, BatchSampler
+from torch.utils.data import random_split
 
 import math
 import numpy as np
@@ -267,6 +268,29 @@ class SupConFC(L.LightningModule):
 
         return loss
 
+    def validation_step(self, batch: tuple[torch.Tensor, torch.Tensor], batch_idx: int) -> None:
+        data, labels = batch
+
+        # move to device with correct dtypes
+        data = data.to(self.device).float()
+        labels = labels.to(self.device).long().view(-1)
+
+        # use the same preprocessing and forward pass as training
+        x = data[:, :, 0]
+        x = (x - x.mean(dim=1, keepdim=True)) / (x.std(dim=1, keepdim=True) + 1e-6)
+        embeddings = self(x).unsqueeze(1)
+
+        # compute validation loss with the same criterion
+        val_loss = self.criterion(embeddings, labels=labels)
+
+        # log validation metrics
+        with torch.no_grad():
+            emb_norm_mean = embeddings.norm(dim=-1).mean()
+        self.log('val_loss', val_loss, prog_bar=True, on_step=False, on_epoch=True)
+        self.log('val_emb_norm_mean', emb_norm_mean, prog_bar=False, on_step=False, on_epoch=True)
+
+        return val_loss
+
     def test_step(self, batch: tuple[torch.Tensor, torch.Tensor], batch_idx: int) -> None:
         data, labels = batch
         data = data.to(self.device)
@@ -306,11 +330,22 @@ if __name__ == "__main__":
         sample_rate= 5000
     )
 
-    datasampler = WeightedRandomSampler(weights=1/dataset.frequencies, num_samples=len(dataset), replacement=True)
-    
-    #batched_datasampler = BatchSampler(datasampler, batch_size=500, drop_last=True)
+    # create train/val split (80% train, 20% val) with a fixed seed for reproducibility
+    val_ratio = 0.2
+    n_total = len(dataset)
+    n_val = int(n_total * val_ratio)
+    n_train = n_total - n_val
+    generator = torch.Generator().manual_seed(42)
+    train_dataset, val_dataset = random_split(dataset, [n_train, n_val], generator=generator)
 
-    loader = DataLoader(dataset, batch_size=100, sampler=datasampler)
+    # build weighted sampler on the training subset only
+    # gather frequencies for the training indices to avoid leakage
+    train_freqs = dataset.frequencies[train_dataset.indices]
+    train_sampler = WeightedRandomSampler(weights=1/train_freqs, num_samples=len(train_dataset), replacement=True)
+
+    # training and validation loaders
+    loader = DataLoader(train_dataset, batch_size=100, sampler=train_sampler)
+    val_loader = DataLoader(val_dataset, batch_size=100, shuffle=False)
 
 
     sup = SupConFC(input_size=76, num_layers = 4, hidden_size=32, output_size=16, weight=dataset.freq_weights)
@@ -319,4 +354,4 @@ if __name__ == "__main__":
 
     # train the model (hint: here are some helpful Trainer arguments for rapid idea iteration)
     trainer = L.Trainer(max_epochs=200,log_every_n_steps=15, default_root_dir='/app/Data/supconLoss', accelerator="gpu", devices=1)
-    trainer.fit(model=sup, train_dataloaders=loader)
+    trainer.fit(model=sup, train_dataloaders=loader, val_dataloaders=val_loader)
