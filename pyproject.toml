@@ -7,9 +7,16 @@ requires-python = ">=3.10"
 dependencies = [
     "h5py>=3.16.0",
     "lightning>=2.6.1",
+    "matplotlib>=3.10.8",
     "numpy>=2.2.6",
     "pandas>=2.3.3",
+    "scikit-learn>=1.7.2",
     "scipy>=1.15.3",
     "torch>=2.10.0",
     "tqdm>=4.67.3",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.2.0",
 ]

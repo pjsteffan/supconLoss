@@ -52,6 +52,13 @@ class WRsmallepoch(Dataset):
         end_time = annotation['stop_time']
         label = annotation['epoch_id']
 
+        if label == 1:
+            label = 0
+        elif label == 2:
+            label = 1
+        elif label == 0:
+            pass
+
         start_index = int(start_time * self.sample_rate)
         #stop_index = int(end_time * self.sample_rate)
         with h5py.File(self.data_file, 'r') as f:
