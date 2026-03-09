@@ -4,7 +4,7 @@ import pickle
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler, BatchSampler
 from torch.utils.data import random_split
 
-import math
+import math 
 import numpy as np
 import pandas as pd
 from scipy.interpolate import interp1d
@@ -344,8 +344,8 @@ if __name__ == "__main__":
     train_sampler = WeightedRandomSampler(weights=1/train_freqs, num_samples=len(train_dataset), replacement=True)
 
     # training and validation loaders
-    loader = DataLoader(train_dataset, batch_size=100, sampler=train_sampler)
-    val_loader = DataLoader(val_dataset, batch_size=100, shuffle=False)
+    loader = DataLoader(train_dataset, batch_size=1000, sampler=train_sampler)
+    val_loader = DataLoader(val_dataset, batch_size=1000, shuffle=False)
 
 
     sup = SupConFC(input_size=76, num_layers = 4, hidden_size=32, output_size=16, weight=dataset.freq_weights)
